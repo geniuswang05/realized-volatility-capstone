@@ -1,0 +1,30 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.claude/
+*.log
+*.parquet
+*.npz
+*.pt
+*.pth
+/TAQ original data/
+/DATA PROCESSING/
+/SAMBA/
+/papers/
+/obsolete/
+/rv_out/
+/panel/
+/earnings_*_raw.csv
+/sp500_universe_*.csv
+/taq_symbol_*.csv
+/trading_calendar.csv
+/data/factors_raw/
+/data/taq_processed/
+/results_hpc/
+/results_hpc_*/
+/results/**/archive_*/
+/results/baselines_placeholder/
+/progress_report/build/

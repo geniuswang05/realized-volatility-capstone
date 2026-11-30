@@ -1,0 +1,186 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{titlesec}
+\usepackage{enumitem}
+
+\titleformat{\section}{\large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{13pt}{5pt}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=2pt,topsep=3pt,parsep=0pt}
+
+\begin{document}
+
+\begin{center}
+{\small NYU Shanghai Computer Science \& Data Science Capstone --- Fall 2026}\\[1.1em]
+{\Large\bfseries Information or Architecture?}\\[0.25em]
+{\Large\bfseries Isolating the Source of Gains in Deep Learning}\\[0.2em]
+{\Large\bfseries Models for Realized Volatility Forecasting}\\[0.8em]
+{\normalsize Topic Outline}\\[0.8em]
+Author Name (NetID) --- Major
+\end{center}
+
+\section*{Supervision}
+
+-- Supervisor Prof.\ Name (email@nyu.edu)
+
+\section*{Context}
+
+Volatility measures how much an asset's price fluctuates. It cannot be observed directly, so it
+must be inferred from noisy data. That makes forecasting it both a central problem in
+quantitative finance and a demanding test for sequence models. The target is latent, the input
+carries very little signal, and the standard benchmark is stronger than it looks.
+
+That benchmark is the Heterogeneous Autoregressive model (HAR) of Corsi \cite{corsi2009}. It is
+a linear regression on three lagged averages of realized variance, taken over daily, weekly and
+monthly horizons. HAR has four parameters and has resisted fifteen years of attempts to
+displace it. A large recent literature reports beating it with deep architectures. Examples
+include the Temporal Fusion Transformer (TFT) of Lim et al.\ \cite{lim2021}, the
+dilated-convolution model of Moreno-Pino and Zohren \cite{deepvol2024}, and the machine
+learning comparisons of Christensen et al.\ \cite{christensen2023}.
+
+Those comparisons are confounded in ways that are rarely separated. Neural models are usually
+fed realized measures built from intraday data, while GARCH-family baselines
+\cite{baillie1996,engle2013} are estimated on daily returns. The two never see the same
+information set, so a reported architectural gain may in fact be a data gain. The QLIKE loss
+used to rank them is also sensitive to systematic level bias. Patton \cite{patton2011} analyses
+which losses survive a noisy volatility proxy, but the bias itself is seldom reported. A
+trained network is a randomized decision rule as well. Refit it with a different random seed
+and its forecasts change, while the Diebold-Mariano test \cite{dm1995} used to certify
+significance treats a forecast as a deterministic function of the data.
+
+Preliminary experiments on a panel of ten US large-cap equities suggest that all three
+confounds matter. An early comparison had a from-scratch TFT beating FIGARCH-X and GARCH-MIDAS
+on ten tickers out of ten. That result reversed once HAR was restored to the benchmark set and
+the baselines were found to be mis-scaled by roughly a factor of two in opposite directions.
+Across six random seeds, the Diebold-Mariano verdict against HAR flipped on one. Existing work
+compares models but does not separate the contribution of the information a model receives from
+the contribution of the model class itself. This project is built around that gap.
+
+\section*{Objectives}
+
+The project will deliver a reproducible evaluation framework that separates these two sources
+of forecast improvement on a common panel, together with the evidence it produces. The core
+experiment crosses two model classes with three input sets. The models are HAR as the linear
+benchmark and the TFT as the flexible alternative. Set A is realized variance history alone.
+Set B adds historical covariates, namely macroeconomic factors and Fama-French-Carhart style
+factors. Set C adds scheduled future events, namely earnings announcement and FOMC meeting
+dates. Reading down a column measures the value of information. Reading across a row measures
+the value of architecture at fixed information. A simulation study then supplies the mechanism
+behind whatever the grid shows, by scoring filters of varying structural assumptions against a
+known latent variance.
+
+Three components already exist from independent work before the semester. These are the TAQ
+data pipeline, the TFT implementation, and the econometric baselines. The scope of the capstone
+is the evaluation framework and the experiments below, not the construction of those
+components. This division will be confirmed with the supervisor in the first week.
+
+The project addresses the following research questions.
+
+\begin{enumerate}
+\item When a deep model outperforms an econometric benchmark, how much of the gap comes from
+the information it receives rather than from its architecture?
+\item Do calibration differences between model families contaminate the loss-based rankings
+reported in this literature, and by how much?
+\item How stable are significance verdicts under retraining with different random seeds?
+\item Which categories of exogenous information improve forecasts and which do not? We
+distinguish historical covariates, deterministic calendar effects, and scheduled future events.
+\item In a high-noise filtering problem, what is the price of correct model specification, and
+at what degree of misspecification does flexibility begin to pay?
+\end{enumerate}
+
+Expected results:
+
+\begin{enumerate}
+\item A two-by-three ablation grid that quantifies the value of information and the value of
+architecture separately.
+\item A calibration decomposition reporting the systematic level bias of every model before any
+accuracy claim is made.
+\item A seed-aware inference protocol, with all neural results reported as distributions over
+random seeds rather than single runs.
+\item A simulation study placing filters on a normalized efficiency scale anchored at a
+constant-variance filter and at the oracle conditional variance.
+\end{enumerate}
+
+Work plan:
+
+\begin{enumerate}
+\item \textbf{Data consolidation (1 week).} Assemble the realized variance panel, daily
+returns, and the event calendars. Align earnings dates to trading days by release timing, and
+collect FOMC decision dates for the full sample.
+\item \textbf{Benchmark set and protocol (2 weeks).} Fit HAR, GARCH, FIGARCH-X and GARCH-MIDAS
+with expanding-window re-estimation. Fix QLIKE and log-MSE as the losses. Require every model
+to report its median forecast-to-realized variance ratio, so level bias is visible before any
+ranking.
+\item \textbf{Seed-aware inference (1 week).} Train every neural configuration under multiple
+seeds. Apply Diebold-Mariano and Model Confidence Set procedures to the resulting distributions
+and record how often a verdict changes.
+\item \textbf{Ablation grid (2 weeks).} Run both model classes across the three input sets and
+quantify the differences that separate information from architecture.
+\item \textbf{Scheduled events (2 weeks).} Extend the TFT to encode distance to the next
+earnings announcement and FOMC decision as known future inputs, so the multi-horizon decoder
+can condition on events inside the forecast window. Compare against a linear model with the
+same event indicators.
+\item \textbf{Simulation study (3 weeks).} Generate data spanning a misspecification dial, from
+a correctly specified GARCH process through regime-switching and jump contamination. Place each
+filter on the efficiency scale and identify whether the parametric and flexible filters cross.
+\item \textbf{Risk evaluation (1 week).} Convert variance forecasts into Value-at-Risk
+estimates and apply Kupiec and Christoffersen coverage tests, correcting for the mismatch
+between intraday realized variance and close-to-close returns.
+\item \textbf{Reporting (2 weeks).} Write the final report and prepare the Symposium
+presentation.
+\end{enumerate}
+
+Two limitations are known in advance. Ten tickers is a small cross-section, adequate for the
+earnings study where announcement dates are staggered across firms, and thin for market-wide
+events where every ticker shares the same dates. The most likely outcome of the design is also
+that a linear model with event indicators captures most of the available gain. That is a valid
+answer to the research question, but the project should not be expected to deliver a better
+forecaster.
+
+\begin{thebibliography}{9}
+
+\bibitem{corsi2009}
+F.~Corsi, ``A simple approximate long-memory model of realized volatility,''
+\textit{Journal of Financial Econometrics}, vol.~7, no.~2, pp.~174--196, 2009.
+
+\bibitem{lim2021}
+B.~Lim, S.~\"{O}.~Ar\i k, N.~Loeff, and T.~Pfister, ``Temporal fusion transformers for
+interpretable multi-horizon time series forecasting,'' \textit{International Journal of
+Forecasting}, vol.~37, no.~4, pp.~1748--1764, 2021.
+
+\bibitem{deepvol2024}
+F.~Moreno-Pino and S.~Zohren, ``DeepVol: volatility forecasting from high-frequency data with
+dilated causal convolutions,'' \textit{Quantitative Finance}, vol.~24, no.~8, 2024.
+
+\bibitem{christensen2023}
+K.~Christensen, M.~Siggaard, and B.~Veliyev, ``A machine learning approach to volatility
+forecasting,'' \textit{Journal of Financial Econometrics}, vol.~21, no.~5, pp.~1680--1727,
+2023.
+
+\bibitem{baillie1996}
+R.~T.~Baillie, T.~Bollerslev, and H.~O.~Mikkelsen, ``Fractionally integrated generalized
+autoregressive conditional heteroskedasticity,'' \textit{Journal of Econometrics}, vol.~74,
+no.~1, pp.~3--30, 1996.
+
+\bibitem{engle2013}
+R.~F.~Engle, E.~Ghysels, and B.~Sohn, ``Stock market volatility and macroeconomic
+fundamentals,'' \textit{Review of Economics and Statistics}, vol.~95, no.~3, pp.~776--797,
+2013.
+
+\bibitem{patton2011}
+A.~J.~Patton, ``Volatility forecast comparison using imperfect volatility proxies,''
+\textit{Journal of Econometrics}, vol.~160, no.~1, pp.~246--256, 2011.
+
+\bibitem{dm1995}
+F.~X.~Diebold and R.~S.~Mariano, ``Comparing predictive accuracy,'' \textit{Journal of Business
+\& Economic Statistics}, vol.~13, no.~3, pp.~253--263, 1995.
+
+\end{thebibliography}
+
+\end{document}

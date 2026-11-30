@@ -1,0 +1,47 @@
+FOMC events 2010-2025 from data/fomc_meetings.csv (142 calendar entries, all 142 checked against the Fed listing)
+
+Event days by type and year:
+type  sched_cancelled  scheduled  unscheduled
+year                                         
+2010                0          8            1
+2011                0          8            0
+2012                0          8            0
+2013                0          8            0
+2014                0          8            0
+2015                0          8            0
+2016                0          8            0
+2017                0          8            0
+2018                0          8            0
+2019                0          8            1
+2020                1          7            4
+2021                0          8            0
+2022                0          8            0
+2023                0          8            0
+2024                0          8            0
+2025                0          8            1
+
+Weekday of scheduled event days:
+event_day
+Wednesday    115
+Tuesday        8
+Thursday       5
+
+Unscheduled with a statement / cancelled:
+ event_day statement_date                                  label                                                         note
+2010-05-10     2010-05-09           May 9 Conference Call - 2010                           Sunday; dollar swap lines reopened
+2019-10-11     2019-10-11         October 4 (unscheduled) - 2019 statement released 2019-10-11 (reserve management purchases)
+2020-03-03     2020-03-03   March 2 (unscheduled) Meeting - 2020          statement released 2020-03-03 (emergency 50 bp cut)
+2020-03-16     2020-03-15  March 15 (unscheduled) Meeting - 2020                             Sunday; emergency cut to 0-0.25%
+2020-03-18     2020-03-18 March 17-18 (cancelled) Meeting - 2020  on the published schedule; replaced by the March 15 meeting
+2020-03-23     2020-03-23        March 23 (notation vote) - 2020                                   open-ended asset purchases
+2020-08-27     2020-08-27       August 27 (notation vote) - 2020   Statement on Longer-Run Goals and Monetary Policy Strategy
+2025-08-22     2025-08-22       August 22 (notation vote) - 2025   Statement on Longer-Run Goals and Monetary Policy Strategy
+
+Without a statement (no event day): October 15 - 2010, August 1 - 2011, November 28 - 2011, October 16 - 2013, March 4 - 2014, March 19 - 2020, March 31 - 2020
+
+RV check 2010-2023: mean abnormal ln RV (ln RV minus the stock's median over days -30..-6), cross-section mean, then mean over events; earnings stock-days excluded
+                 group   n   d-1   d+0   d+1
+       scheduled, held 111 0.007 0.290 0.213
+  scheduled, cancelled   1 3.210 3.299 2.986
+unscheduled, statement   6 1.631 1.785 1.049
+all days: 0.014

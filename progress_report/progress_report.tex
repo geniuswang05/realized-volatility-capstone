@@ -1,0 +1,160 @@
+\documentclass{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+\usepackage{caption}
+\setlist{itemsep=1pt, topsep=3pt}
+\captionsetup{font=small, labelfont=bf}
+
+\fancypagestyle{firstpage}{%
+  \lhead{NYU Shanghai}
+  \rhead{Data Science Capstone - Fall 2026}
+}
+
+\title{Information or Architecture? Isolating the Source of Gains in Deep Learning Models for Realized Volatility Forecasting\\
+        \Large \emph{Progress Report}}
+
+\author{\href{mailto:yw8003@nyu.edu}{Yunyi (Lauren) Wang} \quad (Supervisor: Christina Wang)}
+
+\date{\vspace{-5ex}} %NO DATE
+
+\begin{document}
+\maketitle
+\thispagestyle{firstpage}
+
+\section*{Problem Motivation}
+
+A growing literature reports that machine learning and deep learning models forecast realized volatility (RV) better than the HAR and GARCH benchmarks \cite{christensen2023, zhang2024}, while other studies, some with larger samples, find no gain \cite{branco2024, souto2024, chassot2026}. The disagreement is hard to settle because most comparisons change several things at once. The neural model usually sees a different information set from its econometric competitor, and the two often forecast different targets under different fitting schemes. The losses used to rank them punish level bias heavily \cite{patton2011}, and the network's forecasts change with the random seed \cite{bouthillier2021}. A reported gain therefore mixes all of these choices. This project asks \emph{whether the gain of a deep model over an econometric benchmark comes from the architecture or from the information the architecture was given}.
+
+Our approach is a $3\times3$ attribution design (Table~\ref{tab:grid}). We cross three input sets with three models. Set A contains only the RV history. Set B adds macro-financial and style factors and serves as a control. Set C adds scheduled earnings and FOMC dates to set A. The three models are HAR \cite{corsi2009}, a Temporal Fusion Transformer (TFT) \cite{lim2021} that learns the residuals of a HAR fitted on set A, and a standalone TFT. Moving down a column changes the information while the model stays fixed, and moving across a row changes the model while the information stays fixed. The TFT suits the design because its known-future channel lets event dates enter without changing the network. All models forecast the same target, $\ln \mathrm{RV}_{t+h}$ for $h=1,\dots,5$ (open-to-close, 5-minute), on 86 large US stocks, 2010--2023, with 2024--2025 held out. The main difficulties are building a clean intraday RV panel from raw TAQ trades at scale, keeping every comparison fair (same target, same refit schedule, calibration checked before any ranking), and doing inference on a forecaster that depends on a random seed.
+
+\begin{table}[H]
+\centering\small
+\caption{The $3\times3$ design and its status (\checkmark{} = results on the final panel; $\circ$ = running; -- = not started).}
+\label{tab:grid}
+\begin{tabular}{lccc}
+\toprule
+Inputs $\backslash$ Model & \textcircled{1} HAR (linear) & \textcircled{2} HAR(A)$\to$TFT chain & \textcircled{3} TFT \\
+\midrule
+A: $\ln$RV history & \checkmark{} log-HAR & -- & \checkmark{} TFT A3 \\
+B: A + VIX, credit/term spreads, SMB, HML, MOM & -- & -- & -- \\
+C: A + earnings / FOMC dates (known future) & -- & -- & -- \\
+\midrule
+\multicolumn{4}{l}{Reference models outside the grid: GARCH, FIGARCH \cite{bollerslev1986, bbm1996}, Realized GARCH \cite{hhs2012}, level HAR \quad \checkmark} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Current Status}
+
+The data layer, which was the bottleneck of the project, is complete. All baselines have been rerun on the final panel, and two of the three cells in row A have results.
+
+\subsection*{1. Universe and TAQ symbol map (done)}
+The universe is the 100 largest S\&P 500 constituents by market capitalization on 2009-12-31, ranked before the sample starts so that no future information enters (an earlier list ranked by 2010--2025 dollar volume put NVDA second and was discarded). The 86 that trade throughout 2010--2023 are kept, following Zhang et al.~\cite{zhang2024}, and all of them have 3,522 trading days. Mapping CRSP PERMNOs to TAQ symbols turned up two problems that a simple ticker lookup would miss. Five firms changed ticker during the sample (for example UTX became RTX). TAQ also stores five-letter class tickers as a root plus a suffix, so CMCSA appears as \texttt{CMCS} with suffix \texttt{A}, and after 2014 a bare \texttt{GOOG} is the class~C share, which is a different security. The final map passes 6,450 trade/price spot checks.
+
+\subsection*{2. Intraday RV panel from raw TAQ (done)}
+Because the trade data for 86 stocks run to terabytes, all cleaning and aggregation run server-side on WRDS and only daily results are downloaded. Per stock-day the script computes RV $=\sum_i r_i^2$ over 78 five-minute last-trade returns (42 on NYSE early-close days), bipower variation BV and the jump part $J=\max(\mathrm{RV}-\mathrm{BV},0)$ \cite{abdl2003, abd2007}, plus CRSP open-to-close, overnight and close-to-close returns.
+\begin{itemize}
+  \item \emph{Cleaning.} The rules follow Barndorff-Nielsen et al.~\cite{bnhls2009}. We keep trades whose sale conditions are on an allow-list (which drops odd lots and auction prints), keep only uncorrected trades, and drop FINRA TRF reports. A trade is treated as an outlier if it deviates from the median of its 5-minute window by more than 10 times the window's mean absolute deviation, and the CRSP daily low/high band serves as a backstop.
+  \item \emph{Engineering.} The first SQL version scaled quadratically with the number of trades in a stock-month, and the heaviest month took 1,146\,s. Rewriting it with window functions brought that month to 37\,s with identical output. The full run ($86 \times 168 = 14{,}448$ stock-months) finished in under a day.
+  \item \emph{Validation.} On a mock database with planted bad trades, RV and BV match a hand computation to $10^{-14}$ and every planted error is removed. The faster query reproduces the first test run exactly on all 506 overlapping stock-days and grid prices. In two sensitivity runs, keeping all sale conditions or keeping TRF trades leaves the median RV ratio at 1.002, with $\mathrm{corr}(\ln\mathrm{RV}) \ge 0.997$.
+  \item \emph{Data checks.} Extreme RV days are real market events and are kept, with two exceptions. On 2023-01-24 an NYSE opening malfunction produced bad prints (T's RV was 311 times its median), so that day starts at 9:45 for all stocks and is rescaled to a full day. One bad AMGN print on 2021-01-28 is removed. In total 87 stock-days are corrected.
+\end{itemize}
+The final panel has $86 \times 3{,}522 = 302{,}892$ stock-days with no missing RV. Trades kept fall from 74\% (2010) to 25\% (2023) because TAQ added odd lots in December 2013, and empty 5-minute windows average 0.01 per day. The overnight return, excluded from the target, carries 29\% of close-to-close variance on average (11\% JNJ to 43\% AXP).
+
+\subsection*{3. Evaluation protocol and baselines (done on the final panel)}
+Test period 2020--2023 (1,004 forecast days $\times$ 86 stocks $\times$ 5 horizons). Every model is refit on the last trading day of each year on an expanding window, so neural and econometric models see the same data \cite{chassot2026}. The TFT is trained through year $Y-2$, early-stopped on $Y-1$, and averaged over three seeds. Losses are QLIKE on levels and MSE on logs. The panel Diebold--Mariano test \cite{dm1995} averages the loss differential across stocks per day with Newey--West errors. Calibration (median forecast/RV and the Mincer--Zarnowitz slope of $\ln\mathrm{RV}$ on the log forecast) is reported before any ranking. GARCH-type models are fitted on open-to-close returns so that their target matches RV, and a close-to-close version (\texttt{\_cc}) measures the cost of a mismatched target.
+
+\subsection*{4. Preliminary results}
+
+\begin{table}[H]
+\centering\small
+\caption{One-day-ahead forecasts, 86 stocks, 2020--2023 (yearly expanding refits). DM $t$: panel Diebold--Mariano vs log-HAR, negative = better than log-HAR. Bias = mean($\ln$ forecast $-\ln$RV).}
+\label{tab:res}
+\begin{tabular}{lcccccc}
+\toprule
+Model & QLIKE & DM $t$ & MSE$_{\log}$ & DM $t$ & Bias & MZ slope \\
+\midrule
+log-HAR (A\textcircled{1})        & 0.159 & --    & 0.265 & --    & $-0.05$ & 1.02 \\
+Realized GARCH                    & 0.157 & $-0.7$ & 0.268 & 0.8  & $-0.07$ & 1.03 \\
+TFT A3 (A\textcircled{3}, 3 seeds)   & 0.200 & 1.5   & 0.311 & 1.8   & $-0.09$ & 1.08 \\
+HAR (levels)                      & 0.290 & 1.7   & 0.334 & 2.8   & $0.08$  & 0.99 \\
+GARCH, open-to-close              & 0.250 & 3.6   & 0.378 & 7.1   & $0.04$  & 0.94 \\
+GARCH, close-to-close             & 0.250 & 12.2  & 0.600 & 14.7  & $0.45$  & 0.82 \\
+FIGARCH, open-to-close            & 0.236 & 3.0   & 0.370 & 6.7   & $0.09$  & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:res} and Figure~\ref{fig:monthly} give the first results on the final panel.
+\begin{enumerate}
+  \item \emph{Intraday information dominates model class.} The two models that use intraday RV, log-HAR and Realized GARCH, are statistically tied ($t=-0.7$). Both beat every return-based model by a wide margin, and GARCH's QLIKE is 57\% higher than log-HAR's.
+  \item \emph{Target mismatch.} Fitting GARCH on close-to-close returns makes it forecast a variance that includes the overnight move, giving a log bias of $+0.45$. Matching the target removes the bias ($+0.04$) and two thirds of the MSE$_{\log}$ gap to log-HAR, but leaves the QLIKE gap unchanged. The mismatch therefore shows up as a level bias, which log loss penalizes and QLIKE barely does. What remains of the QLIKE gap reflects the information each model uses, one daily return against 78 intraday returns. A fair comparison has to fix the target first, because otherwise the choice of loss decides how large the gap looks.
+  \item \emph{The COVID crash.} The window 2020-02-24 to 2020-04-30 is 4.8\% of forecast days but 15\% of log-HAR's total QLIKE, 27\% of GARCH's and 50\% of level HAR's. Without this window, log-HAR, Realized GARCH and HAR are within 0.012 of each other.
+  \item \emph{TFT \textup{(A\textcircled{3})}.} Pooled over the test period, the TFT trails log-HAR (QLIKE 0.200 vs 0.159), but the panel DM test does not reject equal accuracy at any horizon ($t$ between 1.4 and 1.6). Almost all of the gap comes from the COVID crash. Outside 2020-02-24 to 2020-04-30 the two models have identical QLIKE (0.142), and in 2021, 2022 and 2023 the TFT is level with or marginally ahead of log-HAR (0.147/0.125/0.149 vs 0.147/0.126/0.150). Inside the window the TFT's QLIKE is 1.35 against 0.50 for log-HAR. We saw the same pattern on the 10-stock pilot data, and it now holds on 86 stocks. Our working hypothesis is that $\ln\mathrm{RV}$ left the range seen in training (2010--2018) and the network, unlike the linear model, does not extrapolate. This is the first item in the work plan. Across seeds the pooled QLIKE ranges from 0.190 to 0.209, but outside the crisis window only from 0.142 to 0.144, so seed variance is also concentrated in the extreme regime.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_monthly_qlike.pdf}
+\caption{Monthly QLIKE (one-day ahead, averaged over 86 stocks), log scale. The shaded band marks 2020-02-24 to 2020-04-30.}
+\label{fig:monthly}
+\end{figure}
+
+\section*{Work Plan}
+
+\begin{table}[H]
+\centering\small
+\caption{Remaining tasks and deadlines.}
+\label{tab:plan}
+\begin{tabular}{p{0.06\textwidth}p{0.62\textwidth}p{0.22\textwidth}}
+\toprule
+Due & Task & Output \\
+\midrule
+Nov 10 & Row-A diagnostics, including per-seed DM tests, Model Confidence Set \cite{hln2011}, a calibration table for all horizons, and a test of the TFT extrapolation hypothesis by comparing test values of $\ln\mathrm{RV}$ with the training range & Row A tables \\
+Nov 17 & A\textcircled{2} chain, a TFT trained on log-HAR residuals with the same refits and seeds & Row A complete \\
+Nov 20 & Set B data from public sources (VIX and credit/term spreads from FRED, SMB, HML and MOM from Ken French's library). Set C data, with earnings dates from I/B/E/S cross-checked with Compustat, aligned by announcement time (before open or after close) and FOMC dates collected by hand & Event and factor panels \\
+Dec 1  & Rows B and C (HAR-X, chain and TFT, with events entering the TFT as known-future inputs) & Full $3\times3$ grid \\
+Dec 5  & VaR application with the overnight part added back (Kupiec and Christoffersen backtests). Compute 2024--2025 RV with the frozen WRDS script and run the hold-out once & VaR results, hold-out \\
+Dec 12 & Final report and Symposium presentation & Report, slides \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Risks and mitigation.}
+\begin{itemize}
+  \item \emph{Seed variance may overturn DM conclusions.} On the final panel the QLIKE of TFT A3 ranges from 0.190 to 0.209 across seeds. That spread is about half of the TFT's distance from log-HAR. We report every test as a distribution over seeds and raise the number of seeds from 3 to 5 in the cells that are close.
+  \item \emph{Compute.} One TFT cell takes about 2 hours on the 86-stock panel (3 seeds $\times$ 4 refits on an Apple-silicon GPU), so the remaining five TFT cells need about 10 hours. They run overnight in a fixed queue; the chain reuses the stored log-HAR forecasts.
+  \item \emph{Event timing.} An earnings release after the close moves the next day's RV, not the same day's. Getting this wrong would bias row C toward zero. Announcement times from I/B/E/S are cross-checked against Compustat and against the RV response on a sample of events before the grid is run.
+  \item \emph{Data access.} WRDS is reachable only through its JupyterHub, so each server run is a manual upload. Every script is verified by checksum before running (a stale server copy of the script was caught this way once), and the 2024--2025 run reuses the frozen script unchanged.
+  \item \emph{Open choices.} How the overnight gap enters the target and how trading halts are treated are still being discussed with the supervisor. The pipeline keeps the overnight return as a separate column, so any option can be applied later without recomputing RV.
+\end{itemize}
+
+\small
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{abd2007} T.~G. Andersen, T.~Bollerslev, F.~X. Diebold. Roughing it up: Including jump components in the measurement, modeling, and forecasting of return volatility. \emph{Review of Economics and Statistics}, 89(4):701--720, 2007.
+\bibitem{abdl2003} T.~G. Andersen, T.~Bollerslev, F.~X. Diebold, P.~Labys. Modeling and forecasting realized volatility. \emph{Econometrica}, 71(2):579--625, 2003.
+\bibitem{bbm1996} R.~T. Baillie, T.~Bollerslev, H.~O. Mikkelsen. Fractionally integrated generalized autoregressive conditional heteroskedasticity. \emph{Journal of Econometrics}, 74(1):3--30, 1996.
+\bibitem{bnhls2009} O.~E. Barndorff-Nielsen, P.~R. Hansen, A.~Lunde, N.~Shephard. Realized kernels in practice: Trades and quotes. \emph{Econometrics Journal}, 12(3):C1--C32, 2009.
+\bibitem{bollerslev1986} T.~Bollerslev. Generalized autoregressive conditional heteroskedasticity. \emph{Journal of Econometrics}, 31(3):307--327, 1986.
+\bibitem{bouthillier2021} X.~Bouthillier et al. Accounting for variance in machine learning benchmarks. In \emph{Proceedings of MLSys}, vol.~3, 2021.
+\bibitem{branco2024} R.~R. Branco, A.~Rubesam, M.~Zevallos. Forecasting realized volatility: Does anything beat linear models? \emph{Journal of Empirical Finance}, 78:101524, 2024.
+\bibitem{chassot2026} J.~Chassot, F.~Audrino. HARd to beat: The overlooked impact of rolling windows in the era of machine learning. \emph{International Journal of Forecasting}, 42(2):330--343, 2026.
+\bibitem{christensen2023} K.~Christensen, M.~Siggaard, B.~Veliyev. A machine learning approach to volatility forecasting. \emph{Journal of Financial Econometrics}, 21(5):1680--1727, 2023.
+\bibitem{corsi2009} F.~Corsi. A simple approximate long-memory model of realized volatility. \emph{Journal of Financial Econometrics}, 7(2):174--196, 2009.
+\bibitem{dm1995} F.~X. Diebold, R.~S. Mariano. Comparing predictive accuracy. \emph{Journal of Business \& Economic Statistics}, 13(3):253--263, 1995.
+\bibitem{hhs2012} P.~R. Hansen, Z.~Huang, H.~H. Shek. Realized GARCH: A joint model for returns and realized measures of volatility. \emph{Journal of Applied Econometrics}, 27(6):877--906, 2012.
+\bibitem{hln2011} P.~R. Hansen, A.~Lunde, J.~M. Nason. The model confidence set. \emph{Econometrica}, 79(2):453--497, 2011.
+\bibitem{lim2021} B.~Lim, S.~\"O. Ar{\i}k, N.~Loeff, T.~Pfister. Temporal fusion transformers for interpretable multi-horizon time series forecasting. \emph{International Journal of Forecasting}, 37(4):1748--1764, 2021.
+\bibitem{patton2011} A.~J. Patton. Volatility forecast comparison using imperfect volatility proxies. \emph{Journal of Econometrics}, 160(1):246--256, 2011.
+\bibitem{souto2024} H.~G. Souto, A.~Moradi. Can transformers transform financial forecasting? \emph{China Finance Review International}, 2024.
+\bibitem{zhang2024} C.~Zhang, Y.~Zhang, M.~Cucuringu, Z.~Qian. Volatility forecasting with machine learning and intraday commonality. \emph{Journal of Financial Econometrics}, 22(2):492--530, 2024.
+\end{thebibliography}
+
+\end{document}
