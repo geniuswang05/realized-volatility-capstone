@@ -45,6 +45,7 @@ python baselines/run_econometric.py
 python baselines/run_econometric.py --models HARX_C1
 python baselines/evaluate.py
 python baselines/diagnostics.py --neural tuned
+python baselines/grid_summary.py  # requires all nine primary forecasts
 ```
 
 For the neural runs, see the Slurm templates under [hpc/](hpc/). Those scripts

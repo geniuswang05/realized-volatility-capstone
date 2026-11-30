@@ -2,7 +2,7 @@ FOMC events 2010-2025 from data/fomc_meetings.csv (142 calendar entries, all 142
 
 Event days by type and year:
 type  sched_cancelled  scheduled  unscheduled
-year                                         
+year
 2010                0          8            1
 2011                0          8            0
 2012                0          8            0
