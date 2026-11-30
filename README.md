@@ -23,7 +23,13 @@ Scheduled FOMC cancellations take effect from their announcement date.
 
 ## Results and documentation
 
+Rank-1 C② has the lowest QLIKE among the nine primary cells at all five
+horizons. Its QLIKE advantage over C① is detectable at horizons 2–5 by the
+panel Diebold–Mariano test, while C① has lower log-MSE at every horizon.
+
 - [Project outline, decisions, and results](PROJECT_OUTLINE.md)
+- [Primary 3×3 results](results/baselines/yearly_expanding/grid_metrics.csv)
+- [Matched comparisons across information sets and architectures](results/baselines/yearly_expanding/grid_dm.csv)
 - [Pooled forecast losses](results/baselines/yearly_expanding/metrics_pooled.csv)
 - [Panel Diebold–Mariano tests](results/baselines/yearly_expanding/dm_vs_logHAR.csv)
 - [Literature review](literature_review/src/lit_review.md)
