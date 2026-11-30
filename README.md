@@ -32,6 +32,7 @@ panel Diebold–Mariano test, while C① has lower log-MSE at every horizon.
 - [Matched comparisons across information sets and architectures](results/baselines/yearly_expanding/grid_dm.csv)
 - [Pooled forecast losses](results/baselines/yearly_expanding/metrics_pooled.csv)
 - [Panel Diebold–Mariano tests](results/baselines/yearly_expanding/dm_vs_logHAR.csv)
+- [Calibration, per-seed tests, and Model Confidence Sets](results/baselines/yearly_expanding/diagnostics/)
 - [Literature review](literature_review/src/lit_review.md)
 - [Progress report source](progress_report/progress_report.tex)
 
